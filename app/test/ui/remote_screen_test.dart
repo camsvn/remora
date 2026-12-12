@@ -232,8 +232,8 @@ void main() {
     for (final size in sizes) {
       for (final more in [false, true]) {
         testWidgets('${size.width.toInt()}×${size.height.toInt()}'
-            '${more ? ' with More' : ''}: volume and More sit clear of the '
-            'dock, and the dock clear of the bottom edge', (tester) async {
+            '${more ? ' with More' : ''}: the lower controls and dock use '
+            "the web page's sizes", (tester) async {
           await _pump(tester, size: size);
           // A 24 dp gesture bar.
           tester.view.viewPadding = const FakeViewPadding(bottom: 24 * 3);
@@ -244,18 +244,27 @@ void main() {
             await tester.pumpAndSettle();
           }
           final compact = size.height <= RemoteScreen.compactHeight;
-          final panel = tester.getRect(
-            find.byKey(const ValueKey('lower-panel')),
-          );
-          final dock = tester.getRect(find.byKey(const ValueKey('dock')));
-          expect(
-            dock.top - panel.bottom,
-            greaterThanOrEqualTo(compact ? 10 : 14),
-          );
-          expect(
-            size.height - 24 - dock.bottom,
-            greaterThanOrEqualTo(compact ? 8 : 12),
-          );
+          Rect at(String k) => tester.getRect(find.byKey(ValueKey(k)));
+          final row3 = at('row3');
+          expect(row3.height, compact ? 60 : 76);
+          if (more) {
+            // More opens above Back, Home and Play, and volume steps aside.
+            expect(find.byKey(const ValueKey('vol')), findsNothing);
+            final panel = at('more');
+            expect(panel.height, compact ? 40 + 10 + 40 + 10 + 22 : 138);
+            expect(row3.top - panel.bottom, 10);
+          } else {
+            final vol = at('vol');
+            expect(vol.height, compact ? 56 : 68);
+            expect(vol.top - row3.bottom, 10);
+          }
+          final lower = at('lower');
+          final dock = at('dock');
+          expect(dock.height, 48);
+          expect(dock.top - lower.bottom, compact ? 10 : 12);
+          expect(size.height - 24 - dock.bottom, compact ? 12 : 16);
+          expect(dock.left - row3.left, 12);
+          expect(row3.right - dock.right, 12);
         });
       }
     }

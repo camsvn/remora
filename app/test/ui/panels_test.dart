@@ -27,6 +27,8 @@ FakeActions _withVolume(int? v, {bool muted = false}) => FakeActions()
     muted: v == null ? null : muted,
   );
 
+void _ignore(DockTab _) {}
+
 void main() {
   group('volume bar', () {
     testWidgets('shows the TV level', (tester) async {
@@ -134,6 +136,20 @@ void main() {
     await tester.tap(find.text('More'));
     expect(taps, [DockTab.keyboard, DockTab.keypad, DockTab.more]);
   });
+
+  testWidgets(
+    'the dock puts labels beside icons and a pill under the open tab',
+    (tester) async {
+      await _pump(tester, const Dock(current: DockTab.more, onTap: _ignore));
+      await tester.pumpAndSettle();
+      final icon = tester.getCenter(find.byIcon(Icons.more_horiz_rounded));
+      final label = tester.getRect(find.text('More'));
+      expect(icon.dy, closeTo(label.center.dy, 1));
+      expect(icon.dx, lessThan(label.left));
+      final pill = tester.getRect(find.byKey(const ValueKey('dock-ind')));
+      expect(pill.contains(label.center), isTrue);
+    },
+  );
 
   group('keyboard sheet', () {
     testWidgets('each change replaces the TV text; closing ends input', (

@@ -8,8 +8,9 @@ import 'glass.dart';
 import 'remote_key.dart';
 import 'theme.dart';
 
-/// Everything under the control box: Back, Home and Play stay put; below them
-/// sits the volume bar, or the More panel while More is open.
+/// Everything under the control box, sized like the web page's `.lower`:
+/// Back, Home and Play over the volume bar; while More is open its keys appear
+/// above Back, Home and Play and the volume bar steps aside.
 class LowerArea extends StatelessWidget {
   const LowerArea({
     super.key,
@@ -22,33 +23,57 @@ class LowerArea extends StatelessWidget {
   final bool more;
   final bool compact;
 
+  static const _gap = 10.0;
+
+  /// Grows or shrinks one slot, fading its content in or out.
+  Widget _slot(Widget? child, {required bool top}) => AnimatedSize(
+    duration: const Duration(milliseconds: 380),
+    curve: Curves.easeOutCubic,
+    alignment: top ? Alignment.bottomCenter : Alignment.topCenter,
+    child: AnimatedSwitcher(
+      duration: const Duration(milliseconds: 250),
+      child: child ?? const SizedBox(width: double.infinity),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final gap = compact ? 8.0 : 10.0;
     return Column(
+      key: const ValueKey('lower'),
       mainAxisSize: MainAxisSize.min,
       children: [
+        _slot(
+          more
+              ? Padding(
+                  key: const ValueKey('lower-panel'),
+                  padding: const EdgeInsets.only(bottom: _gap),
+                  child: MorePanel(
+                    key: const ValueKey('more'),
+                    actions: actions,
+                    compact: compact,
+                  ),
+                )
+              : null,
+          top: true,
+        ),
         _MainRow(
           key: const ValueKey('row3'),
           actions: actions,
-          height: compact ? 50 : 56,
+          height: compact ? 60 : 76,
         ),
-        SizedBox(height: gap),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 280),
-          curve: Curves.easeOutCubic,
-          alignment: Alignment.topCenter,
-          child: AnimatedSwitcher(
-            key: const ValueKey('lower-panel'),
-            duration: const Duration(milliseconds: 220),
-            child: more
-                ? MorePanel(key: const ValueKey('more'), actions: actions)
-                : VolumeBar(
+        _slot(
+          more
+              ? null
+              : Padding(
+                  key: const ValueKey('lower-panel'),
+                  padding: const EdgeInsets.only(top: _gap),
+                  child: VolumeBar(
                     key: const ValueKey('vol'),
                     actions: actions,
-                    height: compact ? 50 : 56,
+                    height: compact ? 56 : 68,
                   ),
-          ),
+                ),
+          top: false,
         ),
       ],
     );
@@ -71,6 +96,7 @@ class _MainRow extends StatelessWidget {
         child: RemoteKey(
           keyName: k,
           send: send,
+          radius: 16,
           semanticLabel: label,
           child: Icon(icon, size: 24),
         ),
@@ -88,11 +114,11 @@ class _MainRow extends StatelessWidget {
   }
 }
 
-/// The volume bar (`.vol`): − and + at the ends; the middle shows the TV's
-/// level as a fill. Tap the middle to mute; drag across it to set the level
+/// The volume bar (`.vol`): − and + in their own cells at the ends, split
+/// from the middle by thin lines; the middle shows the TV's level as a fill. Tap the middle to mute; drag across it to set the level
 /// (the full width is 40 steps), sent at most every 150 ms.
 class VolumeBar extends StatefulWidget {
-  const VolumeBar({super.key, required this.actions, this.height = 56});
+  const VolumeBar({super.key, required this.actions, this.height = 68});
   final RemoteActions actions;
   final double height;
 
@@ -188,12 +214,13 @@ class _VolumeBarState extends State<VolumeBar> {
     final a = widget.actions;
     void send(String k, KeyCmd c) => _send(a, k, c);
     Widget end(String k, IconData icon, String label) => SizedBox(
-      width: 64,
+      width: 72,
       child: RemoteKey(
         keyName: k,
         send: send,
         haptic: Haptic.tick,
-        look: KeyLook.bare,
+        look: KeyLook.flat,
+        radius: 0,
         semanticLabel: label,
         child: Icon(icon, size: 22),
       ),
@@ -207,10 +234,14 @@ class _VolumeBarState extends State<VolumeBar> {
         return SizedBox(
           height: widget.height,
           child: GlassSurface(
-            radius: widget.height / 2,
             child: Row(
               children: [
                 end('KEY_VOLDOWN', Icons.remove_rounded, 'Volume down'),
+                const VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: RemoteColors.bg,
+                ),
                 Expanded(
                   child: LayoutBuilder(
                     builder: (context, c) => Semantics(
@@ -273,11 +304,11 @@ class _VolumeBarState extends State<VolumeBar> {
                                         ? RemoteColors.power
                                         : RemoteColors.dim,
                                   ),
-                                  const SizedBox(width: 8),
+                                  const SizedBox(width: 7),
                                   Text(
                                     label,
                                     style: TextStyle(
-                                      fontSize: 15,
+                                      fontSize: 13,
                                       fontWeight: level == null && !muted
                                           ? FontWeight.w400
                                           : FontWeight.w600,
@@ -300,6 +331,11 @@ class _VolumeBarState extends State<VolumeBar> {
                     ),
                   ),
                 ),
+                const VerticalDivider(
+                  width: 1,
+                  thickness: 1,
+                  color: RemoteColors.bg,
+                ),
                 end('KEY_VOLUP', Icons.add_rounded, 'Volume up'),
               ],
             ),
@@ -313,8 +349,9 @@ class _VolumeBarState extends State<VolumeBar> {
 /// The More panel (`.lp[data-p=more]`): menus, channels and seeking, and the
 /// four colour keys.
 class MorePanel extends StatelessWidget {
-  const MorePanel({super.key, required this.actions});
+  const MorePanel({super.key, required this.actions, this.compact = false});
   final RemoteActions actions;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -322,38 +359,46 @@ class MorePanel extends StatelessWidget {
     Widget tile(String k, IconData icon, String text, {String? label}) =>
         Expanded(
           child: SizedBox(
-            height: 58,
+            height: compact ? 40 : 46,
             child: RemoteKey(
               keyName: k,
               send: send,
               radius: 16,
               semanticLabel: label ?? text,
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 20),
-                  const SizedBox(height: 4),
-                  Text(
-                    text,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: RemoteColors.dim,
-                    ),
+              // Shrinks rather than wraps when the phone's text is large.
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(
+                    children: [
+                      Icon(icon, size: 18),
+                      const SizedBox(height: 3),
+                      Text(
+                        text,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          height: 1.1,
+                          color: RemoteColors.ink,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             ),
           ),
         );
     Widget colour(String k, Color c, String label) => Expanded(
       child: SizedBox(
-        height: 26,
+        height: compact ? 22 : 26,
         child: RemoteKey(
           keyName: k,
           send: send,
           look: KeyLook.solid,
           color: c,
-          radius: 13,
+          radius: compact ? 11 : 13,
           haptic: Haptic.tick,
           semanticLabel: label,
           child: const SizedBox.shrink(),
@@ -375,7 +420,7 @@ class MorePanel extends StatelessWidget {
             tile('KEY_GUIDE', Icons.view_list_outlined, 'Guide'),
           ],
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Row(
           children: [
             tile(

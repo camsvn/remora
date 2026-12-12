@@ -266,9 +266,13 @@ class _RemoteScreenState extends State<RemoteScreen> {
                               ),
                             ),
                             Padding(
-                              padding: EdgeInsets.only(
-                                top: compact ? 10 : 14,
-                                bottom: compact ? 8 : 12,
+                              // The web's `.dock` margins: it floats as a pill,
+                              // inset a little more than the buttons above it.
+                              padding: EdgeInsets.fromLTRB(
+                                side + 12,
+                                compact ? 10 : 12,
+                                side + 12,
+                                compact ? 12 : 16,
                               ),
                               child: _dim(
                                 card,
@@ -276,7 +280,6 @@ class _RemoteScreenState extends State<RemoteScreen> {
                                   key: const ValueKey('dock'),
                                   current: _tab,
                                   onTap: _dock,
-                                  compact: compact,
                                 ),
                               ),
                             ),
