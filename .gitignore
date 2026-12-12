@@ -1,0 +1,7 @@
+samsung_remote.json
+__pycache__/
+*.jks
+*.keystore
+key.properties
+.superpowers/
+key.properties*

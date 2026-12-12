@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon layer (Android 13+ tints it one colour): ring outline, arrows, OK dot. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,29a25,25 0,1 1,0 50a25,25 0,1 1,0 -50zM54,31.6a22.4,22.4 0,1 0,0 44.8a22.4,22.4 0,1 0,0 -44.8z" />
+    <path
+        android:pathData="M50.4,41.6L54,38L57.6,41.6M66.4,50.4L70,54L66.4,57.6M50.4,66.4L54,70L57.6,66.4M41.6,50.4L38,54L41.6,57.6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M54,45.5a8.5,8.5 0,1 1,0 17a8.5,8.5 0,1 1,0 -17z" />
+</vector>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- RemoteColors.bg: the window behind the app while it starts. -->
+    <color name="app_background">#0D0E10</color>
+</resources>

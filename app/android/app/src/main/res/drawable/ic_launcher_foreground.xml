@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon: a D-pad ring with four arrows and a glowing green OK button.
+     Matches tool/render_icon.py (which renders the legacy PNGs). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- ring, r=25 -->
+    <path android:pathData="M54,29a25,25 0,1 1,0 50a25,25 0,1 1,0 -50z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="54" android:startY="29"
+                android:endX="54" android:endY="79">
+                <item android:offset="0" android:color="#FF3B404A" />
+                <item android:offset="1" android:color="#FF22252B" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- glow behind OK, r=15 -->
+    <path android:pathData="M54,39a15,15 0,1 1,0 30a15,15 0,1 1,0 -30z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="54" android:centerY="54"
+                android:gradientRadius="15">
+                <item android:offset="0" android:color="#733DDC97" />
+                <item android:offset="1" android:color="#003DDC97" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- arrows -->
+    <path
+        android:pathData="M50.4,41.6L54,38L57.6,41.6M66.4,50.4L70,54L66.4,57.6M50.4,66.4L54,70L57.6,66.4M41.6,50.4L38,54L41.6,57.6"
+        android:strokeColor="#FFE6E8EC"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- OK, r=8.5 -->
+    <path android:pathData="M54,45.5a8.5,8.5 0,1 1,0 17a8.5,8.5 0,1 1,0 -17z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="52.5" android:centerY="52"
+                android:gradientRadius="11">
+                <item android:offset="0" android:color="#FF86F7C6" />
+                <item android:offset="1" android:color="#FF2CC484" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>
