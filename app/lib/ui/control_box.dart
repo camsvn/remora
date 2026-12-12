@@ -56,8 +56,9 @@ class ControlBox extends StatelessWidget {
   }
 }
 
-/// The round D-pad (`.dpad`), as large as fits: 224 px at most, and 16 px
-/// clear of the box on each axis.
+/// The round D-pad (`.dpad`), as large as fits: 300 px at most, and 16 px
+/// clear of the box on each axis. The arrows and OK grow with it, never
+/// below their small-phone sizes.
 class DPad extends StatelessWidget {
   const DPad({super.key, required this.send});
   final KeySender send;
@@ -68,8 +69,10 @@ class DPad extends StatelessWidget {
       builder: (context, c) {
         final side = math.max(
           0.0,
-          math.min(224.0, math.min(c.maxHeight - 16, c.maxWidth - 16)),
+          math.min(300.0, math.min(c.maxHeight - 16, c.maxWidth - 16)),
         );
+        final arrowSize = math.max(26.0, side * .13);
+        final okSize = math.max(15.0, side * .075);
         Widget arrow(String key, IconData icon, String label) => RemoteKey(
           key: ValueKey('dpad-$key'),
           keyName: key,
@@ -77,7 +80,7 @@ class DPad extends StatelessWidget {
           haptic: Haptic.tick,
           look: KeyLook.bare,
           semanticLabel: label,
-          child: Icon(icon, size: 26),
+          child: Icon(icon, size: arrowSize),
         );
         return Center(
           child: Container(
@@ -152,10 +155,10 @@ class DPad extends StatelessWidget {
                     look: KeyLook.solid,
                     radius: side * .2,
                     color: RemoteColors.key,
-                    child: const Text(
+                    child: Text(
                       'OK',
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: okSize,
                         fontWeight: FontWeight.w600,
                       ),
                     ),

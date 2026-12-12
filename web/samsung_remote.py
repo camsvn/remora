@@ -860,13 +860,15 @@ HTML = r"""<!DOCTYPE html>
   .modesw button.on{background:#ffffff18;color:var(--ink)}
 
   .dpwrap{display:grid;place-items:center;border-radius:30px;container-type:size}
-  .dpad{width:min(224px,calc(100cqh - 16px),calc(100cqw - 16px));height:min(224px,calc(100cqh - 16px),calc(100cqw - 16px));border-radius:50%;position:relative;
+  /* as large as fits, 300px at most; the arrows and OK grow with it */
+  .dpad{--dp:min(300px,calc(100cqh - 16px),calc(100cqw - 16px));width:var(--dp);height:var(--dp);border-radius:50%;position:relative;
         background:radial-gradient(circle at 50% 30%,#232228,#1a191e);box-shadow:inset 0 1px 0 #ffffff12,0 10px 30px #0008}
   .dpad button{position:absolute;background:transparent;border-radius:0;display:grid;place-items:center;color:var(--dim)}
   .dpad button.held{background:transparent;color:var(--ink)}
+  .dpad button svg{width:max(21px,calc(var(--dp) * .105));height:max(21px,calc(var(--dp) * .105))}
   .dpad .u{top:0;left:30%;width:40%;height:30%}.dpad .d{bottom:0;left:30%;width:40%;height:30%}
   .dpad .l{left:0;top:30%;width:30%;height:40%}.dpad .r{right:0;top:30%;width:30%;height:40%}
-  .dpad .k{top:30%;left:30%;width:40%;height:40%;border-radius:50%;background:var(--key);color:var(--ink);font-weight:650;font-size:15px;box-shadow:0 4px 14px #0006}
+  .dpad .k{top:30%;left:30%;width:40%;height:40%;border-radius:50%;background:var(--key);color:var(--ink);font-weight:650;font-size:max(15px,calc(var(--dp) * .075));box-shadow:0 4px 14px #0006}
   .dpad .k.held{background:var(--key-hi)}
 
   /* lower area: same height for every panel */

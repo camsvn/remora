@@ -106,6 +106,59 @@ void main() {
     );
   });
 
+  testWidgets('in a roomy box the D-pad grows to 300, arrows and OK with it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 1500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final a = FakeActions()..padMode = PadMode.buttons;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 380,
+            height: 420,
+            child: ControlBox(actions: a, tint: Colors.grey),
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('dpad'))),
+      const Size(300, 300),
+    );
+    final up = tester.widget<Icon>(
+      find.byIcon(Icons.keyboard_arrow_up_rounded),
+    );
+    expect(up.size, 39);
+    final ok = tester.widget<Text>(find.text('OK'));
+    expect(ok.style?.fontSize, 22.5);
+  });
+
+  testWidgets('in a small box the arrows and OK keep their size', (
+    tester,
+  ) async {
+    final a = FakeActions()..padMode = PadMode.buttons;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: 300,
+            height: 200,
+            child: ControlBox(actions: a, tint: Colors.grey),
+          ),
+        ),
+      ),
+    );
+    final up = tester.widget<Icon>(
+      find.byIcon(Icons.keyboard_arrow_up_rounded),
+    );
+    expect(up.size, 26);
+    final ok = tester.widget<Text>(find.text('OK'));
+    expect(ok.style?.fontSize, 15);
+  });
+
   testWidgets('the toggle switches between touchpad and buttons', (
     tester,
   ) async {
