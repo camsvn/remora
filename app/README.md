@@ -5,6 +5,8 @@ no laptop, no server. It finds the TV on the Wi-Fi, pairs once (press
 **Allow** on the TV), and talks to it over the same WebSocket API as
 the laptop script `../web/samsung_remote.py`. Android only for now.
 
+Installing it on a phone, and what it does: the [main README](../README.md).
+
 ## Develop
 
 Flutter is managed by FVM; this folder pins the version in `.fvmrc`, so
@@ -35,8 +37,9 @@ once.
 2. Commit and push.
 3. From `app/` in Git Bash: `tool/release.sh "What changed"`. It builds the
    release APK, and publishes it as release `v<version>` with
-   `remora-<version>.apk` and its `.sha256`. It needs `gh` signed in to an
-   account that can publish to the repo, and `key.properties` (below).
+   `remora-<version>.apk` and its `.sha256`. It needs `gh` signed in as
+   `camsvn` (`gh auth switch -u camsvn` if gh has several accounts) and
+   `key.properties` (below).
 
 To install by hand instead, send `build/release/remora-<version>.apk`
 (about 8 MB) to the phone and open it. Either way the app updates in place
@@ -125,6 +128,13 @@ design. Change both together.
   that mirror the web remote: `header`, `app_rail`, `control_box`
   (touchpad and D-pad), `lower` (Back/Home/Play, volume bar, More), `dock`
   and the sheets; `copy.dart` holds the state cards' wording.
+- `lib/update/`: the updater. `release.dart` reads a GitHub release,
+  `updater.dart` decides when to check and runs download → SHA-256 check →
+  install, and `platform.dart` holds the GitHub client and the Android side.
+  Settings › Updates and the gear's dot show its state.
 - `android/app/src/main/kotlin/.../MainActivity.kt`: takes the phone's
   volume buttons while the app is open and forwards them to Dart
-  (`tvremote/volume_keys` channel).
+  (`tvremote/volume_keys` channel), and hands downloaded updates to
+  Android's installer (`remora/updates` channel, through the
+  `FileProvider` declared in `AndroidManifest.xml`).
+- `tool/release.sh`: publishes a release; `tool/render_icon.py`: the icon.
