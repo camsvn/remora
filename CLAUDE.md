@@ -9,7 +9,7 @@ This project is separate from the Next.js `CLAUDE.md` in the parent `Downloads` 
 
 ## Phone app
 
-`app/` is **Remora** (`app.remora.remote`), a standalone Flutter version for family phones: it talks to the TV directly, without this script. Since 1.1.0 it mirrors this script's page (app row, touchpad, volume bar, More, keyboard and keypad sheets, state cards) and ports `Hub`'s state rules to `lib/state/remote_controller.dart`; a change to either remote's behaviour usually belongs in both. Its build, release signing and testing notes are in `app/README.md`. Use `fvm flutter`; the version is pinned in `app/.fvmrc`. The release keystore lives outside the repo, and `app/android/key.properties` must never be committed. This script stays as it is.
+`app/` is **Remora** (`app.remora.remote`), a standalone Flutter version for family phones: it talks to the TV directly, without this script. Since 1.1.0 it mirrors this script's page (app row, touchpad, volume bar, More, keyboard and keypad sheets, state cards) and ports `Hub`'s state rules to `lib/state/remote_controller.dart`; a change to either remote's behaviour usually belongs in both. Its build, release signing and testing notes are in `app/README.md`. Since 1.2.0 it updates itself from GitHub Releases on the public repo `camsvn/remora`; publish one with `app/tool/release.sh` (how, in `app/README.md`). The repo is public, so nothing from the home network (TV MAC, IPs, tokens) may go into it. Use `fvm flutter`; the version is pinned in `app/.fvmrc`. The release keystore lives outside the repo, and `app/android/key.properties` must never be committed. This script stays as it is.
 
 ## Run
 

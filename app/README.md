@@ -22,13 +22,25 @@ that talks to the TV on a real phone on the home Wi-Fi.
 
 ## Release a new version
 
-1. Bump `version` in `pubspec.yaml`. The number after `+` must go up on
-   every release, or Android refuses to install over the old one:
-   `1.0.0+1` → `1.0.1+2`.
-2. `fvm flutter build apk --release --target-platform android-arm64`
-3. Send `build/app/outputs/flutter-apk/app-release.apk` (about 8 MB) to
-   the family phones and open it. They update in place and keep their
-   pairing.
+Since 1.2.0, Remora updates itself from GitHub Releases on the public repo
+`camsvn/remora`: it checks when it opens (at most every 12 hours) and
+under Settings › Updates, then downloads the APK, checks its SHA-256 and
+opens Android's installer. Phones on 1.1.1 or older install 1.2.0 by hand
+once.
+
+1. Bump `version` in `pubspec.yaml`. Both numbers must go up: the app
+   compares the first part (`1.2.0`) with the release tag, and Android
+   refuses to install over the old app unless the number after `+` is
+   higher: `1.2.0+4` → `1.2.1+5`.
+2. Commit and push.
+3. From `app/` in Git Bash: `tool/release.sh "What changed"`. It builds the
+   release APK, and publishes it as release `v<version>` with
+   `remora-<version>.apk` and its `.sha256`. It needs `gh` signed in to an
+   account that can publish to the repo, and `key.properties` (below).
+
+To install by hand instead, send `build/release/remora-<version>.apk`
+(about 8 MB) to the phone and open it. Either way the app updates in place
+and keeps its pairing.
 
 The APK holds only 64-bit ARM code, which every phone from the last several
 years runs. A phone that refuses it with "App not installed" is a 32-bit

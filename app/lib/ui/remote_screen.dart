@@ -19,6 +19,7 @@ import 'state_card.dart';
 import 'theme.dart';
 import 'settings_screen.dart' show SettingsResult;
 import 'tv_sheet.dart';
+import '../update/updater.dart';
 import 'volume_keys.dart';
 
 /// The remote, laid out like the web remote in web/samsung_remote.py:
@@ -27,9 +28,17 @@ import 'volume_keys.dart';
 /// the phone keyboard; a state card covers the controls while the TV can't
 /// take keys.
 class RemoteScreen extends StatefulWidget {
-  const RemoteScreen({super.key, required this.actions, this.onOpenSettings});
+  const RemoteScreen({
+    super.key,
+    required this.actions,
+    this.onOpenSettings,
+    this.updates,
+  });
 
   final RemoteActions actions;
+
+  /// A ready update puts a dot on the gear, and is announced once.
+  final Updater? updates;
 
   /// Opens Settings; completes with what it returned, such as
   /// [SettingsResult.manageTvs].
@@ -64,11 +73,17 @@ class _RemoteScreenState extends State<RemoteScreen> {
     _ime = _a.view.ime;
     _a.addListener(_changed);
     _notices = _a.notices.listen(_say);
+    widget.updates?.addListener(_updatesChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _updatesChanged());
   }
 
   @override
   void didUpdateWidget(RemoteScreen old) {
     super.didUpdateWidget(old);
+    if (old.updates != widget.updates) {
+      old.updates?.removeListener(_updatesChanged);
+      widget.updates?.addListener(_updatesChanged);
+    }
     if (old.actions != widget.actions) {
       old.actions.removeListener(_changed);
       widget.actions.addListener(_changed);
@@ -80,6 +95,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
   @override
   void dispose() {
     unawaited(_notices?.cancel());
+    widget.updates?.removeListener(_updatesChanged);
     _a.removeListener(_changed);
     _opening.dispose();
     super.dispose();
@@ -131,6 +147,28 @@ class _RemoteScreenState extends State<RemoteScreen> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  /// Redraws the gear's dot, and tells about a new version the first time.
+  void _updatesChanged() {
+    if (!mounted) return;
+    setState(() {});
+    final r = widget.updates?.takeAnnouncement();
+    if (r == null) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text('Remora ${r.version} is ready'),
+          duration: const Duration(seconds: 8),
+          action: SnackBarAction(label: 'Update', onPressed: _openSettings),
+        ),
+      );
+  }
+
+  Future<void> _openSettings() async {
+    final r = await widget.onOpenSettings?.call();
+    if (r == SettingsResult.manageTvs && mounted) _openTvs();
   }
 
   void _openTvs({bool add = false}) => setState(() {
@@ -201,11 +239,6 @@ class _RemoteScreenState extends State<RemoteScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final compact = size.height <= RemoteScreen.compactHeight;
-    Future<void> settings() async {
-      final r = await widget.onOpenSettings?.call();
-      if (r == SettingsResult.manageTvs && mounted) _openTvs();
-    }
-
     // Android Back closes an open panel first, and leaves the app only when
     // none is open.
     return PopScope(
@@ -250,7 +283,8 @@ class _RemoteScreenState extends State<RemoteScreen> {
                               key: const ValueKey('header'),
                               actions: _a,
                               opening: _opening,
-                              onOpenSettings: settings,
+                              onOpenSettings: _openSettings,
+                              updateReady: widget.updates?.ready ?? false,
                               onOpenTvs: _openTvs,
                               compact: compact,
                             ),

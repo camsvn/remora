@@ -4,12 +4,15 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
 import 'state/remote_controller.dart';
 import 'state/store.dart';
 import 'tv/protocol.dart';
 import 'tv/tv_connection.dart';
+import 'update/platform.dart';
+import 'update/updater.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -30,9 +33,19 @@ Future<void> main() async {
     ),
   );
   final pkg = await PackageInfo.fromPlatform();
+  // Updates come as APKs from GitHub Releases, so only Android gets them.
+  final updates = Platform.isAndroid
+      ? Updater(
+          current: pkg.version,
+          net: HttpUpdateNet(),
+          host: ChannelUpdateHost(),
+          prefs: await SharedPreferences.getInstance(),
+        )
+      : null;
   runApp(
     TvRemoteApp(
       controller: controller,
+      updates: updates,
       appVersion: '${pkg.version}+${pkg.buildNumber}',
     ),
   );

@@ -60,6 +60,7 @@ class RemoteHeader extends StatelessWidget {
     required this.opening,
     required this.onOpenSettings,
     this.onOpenTvs,
+    this.updateReady = false,
     this.compact = false,
   });
 
@@ -69,6 +70,9 @@ class RemoteHeader extends StatelessWidget {
 
   /// Opens the TVs sheet, from a tap on the TV's name.
   final VoidCallback? onOpenTvs;
+
+  /// A new version is ready: a dot on the gear.
+  final bool updateReady;
   final bool compact;
 
   Future<void> _power(BuildContext context) async {
@@ -182,12 +186,33 @@ class RemoteHeader extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: 'App settings',
+                tooltip: updateReady
+                    ? 'App settings, update ready'
+                    : 'App settings',
                 onPressed: onOpenSettings,
-                icon: const Icon(
-                  Icons.settings_outlined,
-                  color: RemoteColors.dim,
-                  size: 21,
+                icon: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(
+                      Icons.settings_outlined,
+                      color: RemoteColors.dim,
+                      size: 21,
+                    ),
+                    if (updateReady)
+                      Positioned(
+                        right: -2,
+                        top: -2,
+                        child: Container(
+                          key: const ValueKey('update-dot'),
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: RemoteColors.live,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
               const SizedBox(width: 4),

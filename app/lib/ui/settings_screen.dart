@@ -5,6 +5,7 @@ import 'app_sheet.dart' show SheetButton;
 import 'glass.dart';
 import 'remote_key.dart';
 import 'theme.dart';
+import '../update/updater.dart';
 import 'tv_picker.dart' show displayName;
 
 /// What Settings hands back to the remote when it closes.
@@ -21,10 +22,14 @@ class SettingsScreen extends StatelessWidget {
     super.key,
     required this.actions,
     required this.appVersion,
+    this.updates,
   });
 
   final RemoteActions actions;
   final String appVersion;
+
+  /// Finds and installs new versions; the Updates panel is hidden without it.
+  final Updater? updates;
 
   Future<void> _pairAgain(BuildContext context) async {
     Haptic.tap.play();
@@ -152,6 +157,10 @@ class SettingsScreen extends StatelessWidget {
                               ),
                             ],
                           ),
+                          if (updates case final u?) ...[
+                            const _Heading('Updates'),
+                            _UpdatesPanel(updates: u),
+                          ],
                           const SizedBox(height: 28),
                           Center(
                             child: Text(
@@ -222,5 +231,118 @@ class _Body extends StatelessWidget {
       height: 1.5,
       color: RemoteColors.dim,
     ),
+  );
+}
+
+/// Checking for, downloading and installing a new version.
+class _UpdatesPanel extends StatelessWidget {
+  const _UpdatesPanel({required this.updates});
+  final Updater updates;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: updates,
+    builder: (context, _) {
+      final u = updates;
+      final r = u.release;
+      void check() {
+        Haptic.tap.play();
+        u.check();
+      }
+
+      void update() {
+        Haptic.tap.play();
+        u.update();
+      }
+
+      Widget title;
+      String? notes;
+      Widget action;
+      switch (u.stage) {
+        case UpdateStage.idle:
+          title = const _Body('Remora checks for a new version when it opens.');
+          action = SheetButton(label: 'Check for updates', onTap: check);
+        case UpdateStage.checking:
+          title = const _Body('Checking for a new version…');
+          action = SheetButton(label: 'Checking…', onTap: () {});
+        case UpdateStage.upToDate:
+          title = _Body('Remora ${u.current} is the latest version.');
+          action = SheetButton(label: 'Check for updates', onTap: check);
+        case UpdateStage.available:
+          title = _Title('Remora ${r!.version} is ready');
+          notes = r.notes;
+          action = SheetButton(label: 'Update', primary: true, onTap: update);
+        case UpdateStage.downloading:
+          final pct = ((u.progress ?? 0) * 100).round();
+          title = _Body('Downloading Remora ${r!.version}… $pct%');
+          action = ClipRRect(
+            borderRadius: BorderRadius.circular(3),
+            child: LinearProgressIndicator(
+              value: u.progress,
+              minHeight: 6,
+              color: RemoteColors.live,
+              backgroundColor: const Color(0x14FFFFFF),
+            ),
+          );
+        case UpdateStage.needsPermission:
+          title = const _Body(
+            'Android asks first: on the screen that opened, turn on Allow '
+            'from this source for Remora. Then come back and tap Update.',
+          );
+          action = SheetButton(label: 'Update', primary: true, onTap: update);
+        case UpdateStage.installing:
+          title = const _Body(
+            "Android's installer is open. Tap Install there to finish.",
+          );
+          action = SheetButton(
+            label: 'Open the installer again',
+            onTap: update,
+          );
+        case UpdateStage.failed:
+          title = Text(
+            u.error ?? 'Something went wrong.',
+            style: const TextStyle(
+              fontSize: 13.5,
+              height: 1.5,
+              color: RemoteColors.power,
+            ),
+          );
+          action = SheetButton(
+            label: 'Try again',
+            onTap: r == null ? check : update,
+          );
+      }
+      return _Panel(
+        children: [
+          title,
+          if (notes != null && notes.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              notes,
+              maxLines: 8,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13.5,
+                height: 1.5,
+                color: RemoteColors.dim,
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          action,
+        ],
+      );
+    },
+  );
+}
+
+class _Title extends StatelessWidget {
+  const _Title(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
   );
 }
