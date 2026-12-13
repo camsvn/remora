@@ -255,20 +255,17 @@ void main() {
       expect(r.c.view.state, RemoteState.on);
     });
 
-    test(
-      'TV switched off with its own remote: off within two polls (Review Focus 3)',
-      () async {
-        final r = await onRig();
-        r.answering[_saved.ip] = _q60Standby;
+    test('TV switched off with its own remote: off within two polls (Review Focus 3)', () async {
+      final r = await onRig();
+      r.answering[_saved.ip] = _q60Standby;
 
-        await r.c.tick();
-        await r.c.tick();
+      await r.c.tick();
+      await r.c.tick();
 
-        expect(r.c.view.state, RemoteState.off);
-        expect(r.c.view.open, isNull);
-        expect(r.link.closes, greaterThan(0));
-      },
-    );
+      expect(r.c.view.state, RemoteState.off);
+      expect(r.c.view.open, isNull);
+      expect(r.link.closes, greaterThan(0));
+    });
 
     test(
       'a failed connect while the TV answers is unreachable, then retried',
@@ -652,25 +649,18 @@ void main() {
       expect(_cmds(r.link), ['Press KEY_RIGHT', 'Release KEY_RIGHT']);
     });
 
-    test(
-      'going to the background releases held keys before closing (Review Focus 1)',
-      () async {
-        final r = await onRig();
-        final order = <String>[];
-        r.link.onSend = (c) => order.add('send ${_cmd(c)}');
-        r.link.onClose = () => order.add('close');
-        await r.c.key('KEY_DOWN', cmd: KeyCmd.press);
+    test('going to the background releases held keys before closing (Review Focus 1)', () async {
+      final r = await onRig();
+      final order = <String>[];
+      r.link.onSend = (c) => order.add('send ${_cmd(c)}');
+      r.link.onClose = () => order.add('close');
+      await r.c.key('KEY_DOWN', cmd: KeyCmd.press);
 
-        r.c.onPaused();
-        await r.settle();
+      r.c.onPaused();
+      await r.settle();
 
-        expect(order, [
-          'send Press KEY_DOWN',
-          'send Release KEY_DOWN',
-          'close',
-        ]);
-      },
-    );
+      expect(order, ['send Press KEY_DOWN', 'send Release KEY_DOWN', 'close']);
+    });
 
     test(
       'keys held when the link drops are released after it reconnects',
@@ -800,18 +790,15 @@ void main() {
       expect((await TvStore.load()).selected!.apps.single.appId, appleTv);
     });
 
-    test(
-      'adding an app already in the row returns it without asking the TV (Review Focus 2)',
-      () async {
-        final r = await onRig();
+    test('adding an app already in the row returns it without asking the TV (Review Focus 2)', () async {
+      final r = await onRig();
 
-        final app = await r.c.addApp(youtube);
+      final app = await r.c.addApp(youtube);
 
-        expect(app.name, 'YouTube');
-        expect(r.rest.count('appInfo'), 0);
-        expect(r.c.apps.where((a) => a.appId == youtube), hasLength(1));
-      },
-    );
+      expect(app.name, 'YouTube');
+      expect(r.rest.count('appInfo'), 0);
+      expect(r.c.apps.where((a) => a.appId == youtube), hasLength(1));
+    });
 
     test('adding an app the TV does not have says so', () async {
       final r = await onRig();
@@ -1095,6 +1082,301 @@ void main() {
       await r.c.key('KEY_UP');
 
       expect(r.c.view.state, RemoteState.denied);
+    });
+  });
+
+  group('finding the TV again', () {
+    const moved = '192.168.50.51';
+    const bedroom = TvInfo(
+      name: 'Bedroom TV',
+      model: 'UA43',
+      powerOn: true,
+      mac: '00:11:22:33:44:55',
+    );
+
+    test(
+      'a TV gone silent at its address is found by MAC at its new one',
+      () async {
+        final r = await onRig();
+        final notes = <String>[];
+        r.c.notices.listen(notes.add);
+        r.link.drop();
+        r.answering.remove(_saved.ip);
+        r.found = [const DiscoveredTv(moved, _q60On)];
+        r.answering[moved] = _q60On;
+
+        await r.c.tick();
+        expect(r.discoverCalls, 0, reason: 'one miss is not silence');
+        await r.c.tick();
+        await r.settle();
+
+        expect(r.discoverCalls, 1);
+        expect(r.c.tv?.ip, moved);
+        expect(r.c.tv?.token, 'tok1');
+        expect((await TvStore.load()).selected?.ip, moved);
+        expect(notes, ['Found the TV at its new address, $moved']);
+      },
+    );
+
+    test(
+      'while the TV stays silent the search runs at most every 30 s',
+      () async {
+        final r = await Rig.make(saved: [_saved], selected: _mac);
+        await r.c.start();
+        expect(r.discoverCalls, 1, reason: 'start searched already');
+
+        await r.c.tick();
+        await r.c.tick();
+        expect(r.discoverCalls, 1);
+
+        r.later(31);
+        await r.c.tick();
+        await r.c.tick();
+        expect(r.discoverCalls, 2);
+      },
+    );
+
+    test('no search while the TV is waking', () async {
+      final r = await Rig.make(saved: [_saved], selected: _mac);
+      r.answering[_saved.ip] = _q60Standby;
+      await r.c.start();
+      r.answering.remove(_saved.ip);
+      await r.c.power();
+      r.later(5);
+
+      await r.c.tick();
+      await r.c.tick();
+
+      expect(r.c.view.state, RemoteState.waking);
+      expect(r.discoverCalls, 0);
+    });
+
+    test('the unreachable view says where it looked and when it last '
+        'connected', () async {
+      final r = await Rig.make(saved: [_saved], selected: _mac);
+      r.answering[_saved.ip] = _q60Standby;
+      await r.c.start();
+      r.answering.remove(_saved.ip);
+      await r.c.power();
+      r.later(21);
+      await r.c.tick();
+      await r.c.tick();
+
+      expect(r.c.view.state, RemoteState.unreachable);
+      expect(r.c.view.ip, _saved.ip);
+      expect(r.c.view.answers, isFalse);
+      expect(r.c.view.lastSeen, const Duration(seconds: 21));
+      expect(r.c.view.canWake, isTrue);
+    });
+
+    test('check: nothing anywhere shows every step and notFound', () async {
+      final r = await Rig.make(saved: [_saved], selected: _mac);
+      await r.c.start();
+
+      await r.c.check();
+
+      final c = r.c.view.check!;
+      expect(c.outcome, CheckOutcome.notFound);
+      expect(
+        [for (final s in c.steps) s.kind],
+        [CheckKind.wifi, CheckKind.address, CheckKind.search],
+      );
+      expect(
+        [for (final s in c.steps) s.status],
+        [CheckStatus.passed, CheckStatus.failed, CheckStatus.failed],
+      );
+      expect(c.steps[1].ip, _saved.ip);
+    });
+
+    test('check: shows each step while it runs', () async {
+      final r = await Rig.make(saved: [_saved], selected: _mac);
+      await r.c.start();
+      final gate = r.infoGate = Completer<void>();
+
+      final done = r.c.check();
+      await r.settle();
+      expect(
+        [for (final s in r.c.view.check!.steps) s.status],
+        [CheckStatus.passed, CheckStatus.running, CheckStatus.waiting],
+      );
+      expect(r.c.view.check!.outcome, isNull);
+
+      gate.complete();
+      await done;
+      expect(r.c.view.check!.outcome, CheckOutcome.notFound);
+    });
+
+    test('check: another TV answering is offered instead', () async {
+      final r = await Rig.make(saved: [_saved], selected: _mac);
+      await r.c.start();
+      r.found = [const DiscoveredTv('192.168.50.80', bedroom)];
+
+      await r.c.check();
+
+      final c = r.c.view.check!;
+      expect(c.outcome, CheckOutcome.otherTv);
+      expect(c.other?.info.name, 'Bedroom TV');
+      expect(c.steps.last.status, CheckStatus.failed);
+    });
+
+    test(
+      'check: the TV at a new address is adopted and the check ends',
+      () async {
+        final r = await Rig.make(
+          saved: [_saved.copyWith(token: 'tok1')],
+          selected: _mac,
+        );
+        await r.c.start();
+        final notes = <String>[];
+        r.c.notices.listen(notes.add);
+        r.found = [const DiscoveredTv(moved, _q60On)];
+        r.answering[moved] = _q60On;
+
+        await r.c.check();
+        await r.settle();
+
+        expect(r.c.tv?.ip, moved);
+        expect(r.c.view.check, isNull);
+        expect(notes, ['Found the TV at its new address, $moved']);
+      },
+    );
+
+    test('check: a TV that answers but will not connect is refused', () async {
+      final r = await Rig.make(
+        saved: [_saved.copyWith(token: 'tok1')],
+        selected: _mac,
+      );
+      r.answering[_saved.ip] = _q60On;
+      r.link.connectError = const TvUnreachable();
+      await r.c.start();
+      await r.settle();
+      expect(r.c.view.state, RemoteState.unreachable);
+      expect(r.c.view.answers, isTrue);
+
+      await r.c.check();
+
+      final c = r.c.view.check!;
+      expect(c.outcome, CheckOutcome.refused);
+      expect(
+        [for (final s in c.steps) s.kind],
+        [CheckKind.wifi, CheckKind.address, CheckKind.link],
+      );
+      expect(c.steps.last.status, CheckStatus.failed);
+      expect(r.link.connects, 2, reason: 'the check connects at once');
+    });
+
+    test('check: a TV that answers and connects ends the check', () async {
+      final r = await Rig.make(
+        saved: [_saved.copyWith(token: 'tok1')],
+        selected: _mac,
+      );
+      r.answering[_saved.ip] = _q60On;
+      r.link.connectError = const TvUnreachable();
+      await r.c.start();
+      await r.settle();
+      r.link.connectError = null;
+
+      await r.c.check();
+
+      expect(r.c.view.state, RemoteState.on);
+      expect(r.c.view.check, isNull);
+    });
+
+    test('check: a TV in standby ends the check on the off card', () async {
+      final r = await Rig.make(saved: [_saved], selected: _mac);
+      await r.c.start();
+      r.answering[_saved.ip] = _q60Standby;
+
+      await r.c.check();
+
+      expect(r.c.view.state, RemoteState.off);
+      expect(r.c.view.check, isNull);
+    });
+
+    test('check: no Wi-Fi stops at the first step', () async {
+      final r = await Rig.make(saved: [_saved], selected: _mac);
+      await r.c.start();
+      r.phoneIp = null;
+
+      await r.c.check();
+
+      expect(r.c.view.state, RemoteState.noWifi);
+      expect(r.c.view.check, isNull);
+      expect(r.discoverCalls, 1);
+    });
+
+    test('removing a TV that is not current keeps the current one', () async {
+      const other = SavedTv(
+        ip: '192.168.50.80',
+        name: 'Bedroom TV',
+        model: 'UA43',
+        mac: '00:11:22:33:44:55',
+      );
+      final r = await onRig();
+      await r.store.upsert(other);
+
+      await r.c.forget(other);
+
+      expect(r.c.knownTvs.map((t) => t.name), [_saved.name]);
+      expect(r.c.tv?.mac, _mac);
+      expect(r.c.view.state, RemoteState.on);
+    });
+
+    test('removing the current TV moves to the next saved one', () async {
+      const other = SavedTv(
+        ip: '192.168.50.80',
+        name: 'Bedroom TV',
+        model: 'UA43',
+        mac: '00:11:22:33:44:55',
+      );
+      final r = await onRig();
+      await r.store.upsert(other);
+
+      await r.c.forget(r.c.tv!);
+
+      expect(r.c.tv?.name, 'Bedroom TV');
+      expect(r.c.knownTvs, hasLength(1));
+      expect(r.link.closes, greaterThan(0));
+    });
+
+    test('removing the last TV offers what a search finds, '
+        'rather than picking it again', () async {
+      final r = await onRig();
+      r.found = [const DiscoveredTv('192.168.50.36', _q60On)];
+
+      await r.c.forget(r.c.tv!);
+
+      expect(r.c.tv, isNull);
+      expect(r.c.knownTvs, isEmpty);
+      expect(r.c.choices, hasLength(1));
+      expect(r.c.view.state, RemoteState.start);
+      expect((await TvStore.load()).tvs, isEmpty);
+    });
+
+    test('removing the last TV with nothing found is noTv', () async {
+      final r = await onRig();
+
+      await r.c.forget(r.c.tv!);
+
+      expect(r.c.view.state, RemoteState.noTv);
+    });
+
+    test('a saved TV that is not answering can still be chosen', () async {
+      const other = SavedTv(
+        ip: '192.168.50.80',
+        name: 'Bedroom TV',
+        model: 'UA43',
+        mac: '00:11:22:33:44:55',
+      );
+      final r = await onRig();
+      await r.store.upsert(other);
+      await r.store.select(_mac);
+
+      await r.c.selectSaved(other);
+
+      expect(r.c.tv?.name, 'Bedroom TV');
+      expect(r.c.view.state, RemoteState.off);
+      expect(r.link.closes, greaterThan(0));
     });
   });
 }

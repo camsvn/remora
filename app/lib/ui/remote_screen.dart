@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../state/remote_actions.dart';
@@ -6,7 +8,6 @@ import '../tv/protocol.dart';
 import 'app_rail.dart';
 import 'app_sheet.dart';
 import 'control_box.dart';
-import 'copy.dart';
 import 'dock.dart';
 import 'glass.dart';
 import 'header.dart';
@@ -16,7 +17,8 @@ import 'lower.dart';
 import 'remote_key.dart';
 import 'state_card.dart';
 import 'theme.dart';
-import 'tv_picker.dart';
+import 'settings_screen.dart' show SettingsResult;
+import 'tv_sheet.dart';
 import 'volume_keys.dart';
 
 /// The remote, laid out like the web remote in web/samsung_remote.py:
@@ -28,7 +30,10 @@ class RemoteScreen extends StatefulWidget {
   const RemoteScreen({super.key, required this.actions, this.onOpenSettings});
 
   final RemoteActions actions;
-  final VoidCallback? onOpenSettings;
+
+  /// Opens Settings; completes with what it returned, such as
+  /// [SettingsResult.manageTvs].
+  final Future<Object?> Function()? onOpenSettings;
 
   /// At this logical height or less, the compact sizes are used.
   static const compactHeight = 640.0;
@@ -44,7 +49,12 @@ class _RemoteScreenState extends State<RemoteScreen> {
   bool _kbTyped = false;
   bool _appSheet = false;
   RowApp? _removing;
+
+  /// The TVs sheet is open; [_tvAdd] opens it on the add-by-address form.
+  bool _tvSheet = false;
+  bool _tvAdd = false;
   bool _ime = false;
+  StreamSubscription<String>? _notices;
 
   RemoteActions get _a => widget.actions;
 
@@ -53,6 +63,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
     super.initState();
     _ime = _a.view.ime;
     _a.addListener(_changed);
+    _notices = _a.notices.listen(_say);
   }
 
   @override
@@ -61,11 +72,14 @@ class _RemoteScreenState extends State<RemoteScreen> {
     if (old.actions != widget.actions) {
       old.actions.removeListener(_changed);
       widget.actions.addListener(_changed);
+      unawaited(_notices?.cancel());
+      _notices = widget.actions.notices.listen(_say);
     }
   }
 
   @override
   void dispose() {
+    unawaited(_notices?.cancel());
     _a.removeListener(_changed);
     _opening.dispose();
     super.dispose();
@@ -76,8 +90,14 @@ class _RemoteScreenState extends State<RemoteScreen> {
   void _changed() {
     final v = _a.view;
     if (!mounted) return;
-    if (CardCopy.of(v.state) != null && (_tab != null || _appSheet)) {
-      setState(_closeAll);
+    if (showsCard(_a) && (_tab != null || _appSheet)) {
+      // Keeps the TVs sheet: it's how to get out of most of these states.
+      setState(() {
+        final tvs = _tvSheet, add = _tvAdd;
+        _closeAll();
+        _tvSheet = tvs;
+        _tvAdd = add;
+      });
     } else if (v.state == RemoteState.on &&
         v.ime &&
         !_ime &&
@@ -100,9 +120,24 @@ class _RemoteScreenState extends State<RemoteScreen> {
     _kbTyped = false;
     _appSheet = false;
     _removing = null;
+    _tvSheet = false;
+    _tvAdd = false;
   }
 
   void _close() => setState(_closeAll);
+
+  void _say(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void _openTvs({bool add = false}) => setState(() {
+    _closeAll();
+    _tvSheet = true;
+    _tvAdd = add;
+  });
 
   void _dock(DockTab t) {
     Haptic.tick.play();
@@ -129,6 +164,14 @@ class _RemoteScreenState extends State<RemoteScreen> {
   );
 
   Widget? _sheet() {
+    if (_tvSheet) {
+      return TvSheet(
+        key: ValueKey('tvs-$_tvAdd'),
+        actions: _a,
+        adding: _tvAdd,
+        onClose: _close,
+      );
+    }
     if (_appSheet) {
       return AppSheet(
         key: ValueKey('app-${_removing?.appId ?? 'add'}'),
@@ -158,11 +201,15 @@ class _RemoteScreenState extends State<RemoteScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final compact = size.height <= RemoteScreen.compactHeight;
-    final settings = widget.onOpenSettings ?? () {};
+    Future<void> settings() async {
+      final r = await widget.onOpenSettings?.call();
+      if (r == SettingsResult.manageTvs && mounted) _openTvs();
+    }
+
     // Android Back closes an open panel first, and leaves the app only when
     // none is open.
     return PopScope(
-      canPop: _tab == null && !_appSheet,
+      canPop: _tab == null && !_appSheet && !_tvSheet,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _close();
       },
@@ -174,7 +221,7 @@ class _RemoteScreenState extends State<RemoteScreen> {
             listenable: _a,
             builder: (context, _) {
               final v = _a.view;
-              final card = CardCopy.of(v.state) != null;
+              final card = showsCard(_a);
               final tint = Brand.tintFor(v.open);
               final sheet = _sheet();
               final side = compact ? 14.0 : 16.0;
@@ -204,16 +251,9 @@ class _RemoteScreenState extends State<RemoteScreen> {
                               actions: _a,
                               opening: _opening,
                               onOpenSettings: settings,
+                              onOpenTvs: _openTvs,
                               compact: compact,
                             ),
-                            if (_a.choices.isNotEmpty)
-                              Padding(
-                                padding: EdgeInsets.fromLTRB(side, 8, side, 0),
-                                child: TvPicker(
-                                  choices: _a.choices,
-                                  onChoose: _a.choose,
-                                ),
-                              ),
                             _dim(
                               card,
                               AppRail(
@@ -225,44 +265,65 @@ class _RemoteScreenState extends State<RemoteScreen> {
                                 onRemove: _openAppSheet,
                               ),
                             ),
+                            // The card covers the box and the dimmed buttons
+                            // under it, so a check's steps fit.
                             Expanded(
-                              child: Padding(
-                                padding: EdgeInsets.fromLTRB(
-                                  side,
-                                  compact ? 4 : 8,
-                                  side,
-                                  compact ? 8 : 12,
-                                ),
-                                child: Stack(
-                                  key: const ValueKey('box'),
-                                  fit: StackFit.expand,
-                                  children: [
-                                    _dim(
-                                      card,
-                                      ControlBox(actions: _a, tint: tint),
-                                    ),
-                                    if (card)
-                                      Center(
-                                        child: SingleChildScrollView(
-                                          child: StateCard(
-                                            actions: _a,
-                                            onOpenSettings: settings,
+                              child: Stack(
+                                children: [
+                                  Column(
+                                    children: [
+                                      Expanded(
+                                        child: Padding(
+                                          padding: EdgeInsets.fromLTRB(
+                                            side,
+                                            compact ? 4 : 8,
+                                            side,
+                                            compact ? 8 : 12,
+                                          ),
+                                          child: SizedBox.expand(
+                                            key: const ValueKey('box'),
+                                            child: _dim(
+                                              card,
+                                              ControlBox(
+                                                actions: _a,
+                                                tint: tint,
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Padding(
-                              padding: EdgeInsets.symmetric(horizontal: side),
-                              child: _dim(
-                                card,
-                                LowerArea(
-                                  actions: _a,
-                                  more: _tab == DockTab.more,
-                                  compact: compact,
-                                ),
+                                      Padding(
+                                        padding: EdgeInsets.symmetric(
+                                          horizontal: side,
+                                        ),
+                                        child: _dim(
+                                          card,
+                                          LowerArea(
+                                            actions: _a,
+                                            more: _tab == DockTab.more,
+                                            compact: compact,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (card)
+                                    Positioned.fill(
+                                      child: Center(
+                                        child: SingleChildScrollView(
+                                          padding: EdgeInsets.symmetric(
+                                            horizontal: side,
+                                            vertical: 8,
+                                          ),
+                                          child: StateCard(
+                                            actions: _a,
+                                            onOpenTvs: _openTvs,
+                                            onAddTv: () => _openTvs(add: true),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                             Padding(

@@ -8,8 +8,11 @@ import '../tv/tv_connection.dart';
 import '../tv/tv_info.dart';
 import '../tv/tv_rest.dart';
 import '../tv/wake.dart';
+import 'connection_check.dart';
 import 'remote_actions.dart';
 import 'store.dart';
+
+export 'connection_check.dart';
 
 /// What the remote shows. The same states as the web remote (`Hub.state()` in
 /// `web/samsung_remote.py`), minus "laptop", plus three only a phone needs.
@@ -53,6 +56,11 @@ class RemoteView {
     this.muted,
     this.ime = false,
     this.pairLeft,
+    this.ip,
+    this.answers = false,
+    this.lastSeen,
+    this.canWake = false,
+    this.check,
   });
 
   final RemoteState state;
@@ -72,6 +80,22 @@ class RemoteView {
 
   /// Seconds left on the TV's Allow prompt, while [state] is pairing.
   final int? pairLeft;
+
+  /// The TV's saved address.
+  final String? ip;
+
+  /// The TV answers at [ip] (even if the remote connection fails).
+  final bool answers;
+
+  /// How long ago the TV last answered, if it has since the app started.
+  final Duration? lastSeen;
+
+  /// The TV's MAC is known, so it can be woken.
+  final bool canWake;
+
+  /// The last "Check again", while it runs or after it found nothing to fix.
+  /// Only set over the unreachable and off states.
+  final ConnectionCheck? check;
 }
 
 /// A refused app action, with a message to show as is.
@@ -83,11 +107,10 @@ class AppError implements Exception {
   String toString() => message;
 }
 
-typedef LinkFactory =
-    TvLink Function(
-      SavedTv tv,
-      void Function(String? token, String fingerprint) onPaired,
-    );
+typedef LinkFactory = TvLink Function(
+  SavedTv tv,
+  void Function(String? token, String fingerprint) onPaired,
+);
 
 /// Messages power can return, to show as a toast.
 abstract final class PowerMsg {
@@ -130,6 +153,9 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
   static const _volumeRetry = Duration(seconds: 30);
   static const _volumeKeys = {'KEY_VOLUP', 'KEY_VOLDOWN', 'KEY_MUTE'};
 
+  /// While the saved address is silent, search the Wi-Fi this often at most.
+  static const _refindEvery = Duration(seconds: 30);
+
   final String deviceName;
   final TvStore _store;
   final LinkFactory _linkFactory;
@@ -145,8 +171,16 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
   List<DiscoveredTv> _choices = const [];
   List<DiscoveredTv> _discovered = const [];
   bool _searching = true;
+
+  /// A lone TV found by a search is used without asking, except after the
+  /// user removed a TV (it would only come straight back).
+  bool _autoPick = true;
   bool _noWifi = false;
   int _idleTicks = 0;
+  DateTime _refindAt = DateTime(0);
+  DateTime? _lastSeenAt;
+  ConnectionCheck? _check;
+  final _notices = StreamController<String>.broadcast();
 
   // what the TV said
   bool _probed = false;
@@ -159,6 +193,7 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
   StreamSubscription<LinkEvent>? _linkSub;
   _LinkError _linkError = _LinkError.none;
   bool _connecting = false;
+  Future<void>? _connectDone;
   DateTime _connectStarted = DateTime(0);
   DateTime _retryAt = DateTime(0);
   int _backoffI = 0;
@@ -217,12 +252,19 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
   PadMode get padMode => _store.padMode;
 
   @override
+  Stream<String> get notices => _notices.stream;
+
+  void _say(String text) {
+    if (!_disposed) _notices.add(text);
+  }
+
+  @override
   RemoteView get view {
     final st = state;
     final on = st == RemoteState.on;
     return RemoteView(
       state: st,
-      name: tv?.name ?? 'Samsung TV',
+      name: tv?.name ?? 'No TV yet',
       open: on ? _open : null,
       volume: on && _volumeSupported == true ? _volume : null,
       muted: on && _volumeSupported == true ? _muted : null,
@@ -232,6 +274,16 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
               0,
               _pairSeconds,
             )
+          : null,
+      ip: tv?.ip,
+      answers: _probe == _Probe.on,
+      lastSeen: switch (_lastSeenAt) {
+        final at? => _now().difference(at),
+        null => null,
+      },
+      canWake: tv?.mac != null,
+      check: st == RemoteState.unreachable || st == RemoteState.off
+          ? _check
           : null,
     );
   }
@@ -296,6 +348,7 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
     _notify();
     final found = await _discover(ip);
     _discovered = found;
+    _refindAt = _now().add(_refindEvery);
 
     if (saved != null) {
       final match = found.where((t) => _sameTv(saved, t)).firstOrNull;
@@ -305,10 +358,10 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
       return _notify();
     }
     _searching = false;
-    if (found.length == 1) {
+    if (found.length == 1 && _autoPick) {
       return _adopt(found.single.ip, found.single.info, null);
     }
-    if (found.length > 1) _choices = found;
+    if (found.isNotEmpty) _choices = found;
     _notify();
   }
 
@@ -357,6 +410,7 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
     _searching = false;
     _noWifi = false;
     _misses = 0;
+    _lastSeenAt = _now();
     _takeProbe(info.powerOn ? _Probe.on : _Probe.standby);
     if (_probe == _Probe.on) _maybeConnect();
     _notify();
@@ -376,6 +430,25 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
     _muted = null;
     _volumeSupported = null;
     _volumeRetryAt = DateTime(0);
+    _check = null;
+    _lastSeenAt = null;
+    _refindAt = DateTime(0);
+  }
+
+  /// Searches the Wi-Fi for [t] and adopts it where it answers. Fills
+  /// [discovered] either way.
+  Future<DiscoveredTv?> _refind(SavedTv t, {String? localIp}) async {
+    _refindAt = _now().add(_refindEvery);
+    final ip = localIp ?? await _localIp();
+    if (ip == null) return null;
+    final found = await _discover(ip);
+    if (_disposed || tv?.id != t.id) return null;
+    _discovered = found;
+    final match = found.where((d) => _sameTv(t, d)).firstOrNull;
+    if (match == null) return null;
+    await _adopt(match.ip, match.info, t);
+    if (match.ip != t.ip) _say('Found the TV at its new address, ${match.ip}');
+    return match;
   }
 
   // ---- polling ----
@@ -404,6 +477,7 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
       if (_disposed) return;
       if (info != null) {
         _noWifi = false;
+        _lastSeenAt = _now();
         // Only fill in a MAC that was never learned: a different MAC at this
         // IP is another TV, not this one with a new address.
         if (info.mac != null && t.mac == null) {
@@ -422,6 +496,15 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
           _waking = false;
           _wakeFailed = true;
         }
+      }
+      // Silent at its address: the router may have given it a new one.
+      if (_probe == null &&
+          !_noWifi &&
+          !_waking &&
+          !(_check?.running ?? false) &&
+          !now.isBefore(_refindAt)) {
+        if (await _refind(t) != null) return _notify();
+        if (_disposed || tv?.id != t.id) return;
       }
       if (_probe == _Probe.on) {
         _wakeFailed = false;
@@ -479,13 +562,15 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
     if (!now && _now().isBefore(_retryAt)) return;
     _connecting = true;
     _connectStarted = _now();
-    unawaited(_connectNow(link));
+    final done = _connectDone = _connectNow(link);
+    unawaited(done);
   }
 
   Future<void> _connectNow(TvLink link) async {
     try {
       await link.connect();
       _linkError = _LinkError.none;
+      _lastSeenAt = _now();
       _backoffI = 0;
       _retryAt = DateTime(0);
       await _releasePending(link);
@@ -900,6 +985,129 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
     await tick();
   }
 
+  /// "Check again" on the can't-reach card: Wi-Fi, then the saved address,
+  /// then either the remote connection or a search of the Wi-Fi, each shown
+  /// as it runs. Ends cleared when it fixed things.
+  @override
+  Future<void> check() async {
+    final t = tv;
+    if (t == null || (_check?.running ?? false)) return;
+    var steps = [
+      const CheckStep(CheckKind.wifi, CheckStatus.running),
+      CheckStep(CheckKind.address, CheckStatus.waiting, ip: t.ip),
+      const CheckStep(CheckKind.search, CheckStatus.waiting),
+    ];
+    void show({CheckOutcome? outcome, DiscoveredTv? other}) {
+      _check = ConnectionCheck(steps: steps, outcome: outcome, other: other);
+      _notify();
+    }
+
+    void end() {
+      _check = null;
+      _notify();
+    }
+
+    bool gone() => _disposed || tv?.id != t.id;
+
+    show();
+    final local = await _localIp();
+    if (gone()) return;
+    if (local == null) {
+      _noWifi = true;
+      return end();
+    }
+    _noWifi = false;
+    steps = [
+      steps[0].as(CheckStatus.passed),
+      steps[1].as(CheckStatus.running),
+      steps[2],
+    ];
+    show();
+
+    final info = await _fetchInfo(t.ip);
+    if (gone()) return;
+    if (info == null) {
+      _takeProbe(null);
+      steps = [
+        steps[0],
+        steps[1].as(CheckStatus.failed),
+        steps[2].as(CheckStatus.running),
+      ];
+      show();
+      if (await _refind(t, localIp: local) != null) return end();
+      if (gone()) return;
+      final other = _discovered.where((d) => !_sameTv(t, d)).firstOrNull;
+      steps = [
+        steps[0],
+        steps[1],
+        steps[2].as(CheckStatus.failed, name: other?.info.name),
+      ];
+      return show(
+        outcome: other != null ? CheckOutcome.otherTv : CheckOutcome.notFound,
+        other: other,
+      );
+    }
+
+    _lastSeenAt = _now();
+    _takeProbe(info.powerOn ? _Probe.on : _Probe.standby);
+    if (!info.powerOn) return end();
+    steps = [
+      steps[0],
+      steps[1].as(CheckStatus.passed),
+      const CheckStep(CheckKind.link, CheckStatus.running),
+    ];
+    show();
+    if (_linkError != _LinkError.certChanged) _linkError = _LinkError.none;
+    _wakeFailed = false;
+    _retryAt = DateTime(0);
+    _backoffI = 0;
+    _maybeConnect(now: true);
+    await _connectDone;
+    if (gone()) return;
+    if ((_link?.isOpen ?? false) || _sticky) return end();
+    steps = [steps[0], steps[1], steps[2].as(CheckStatus.failed)];
+    show(outcome: CheckOutcome.refused);
+  }
+
+  /// Makes a saved TV the current one, whether or not it answers.
+  @override
+  Future<void> selectSaved(SavedTv t) async {
+    _choices = const [];
+    if (tv?.id == t.id) return;
+    await _closeLink();
+    _forgetTvState();
+    await _store.select(t.id);
+    _probe = null;
+    _misses = 0;
+    _probed = false;
+    _notify();
+    await tick();
+  }
+
+  /// Removes a saved TV and its pairing. Removing the current one moves to
+  /// the next saved TV, or searches and offers what it finds.
+  @override
+  Future<void> forget(SavedTv t) async {
+    final current = tv?.id == t.id;
+    await _store.remove(t.id);
+    if (!current) return _notify();
+    await _closeLink();
+    _forgetTvState();
+    _probe = null;
+    _misses = 0;
+    _probed = false;
+    final next = knownTvs.firstOrNull;
+    if (next != null) {
+      await _store.select(next.id);
+      _notify();
+      return tick();
+    }
+    _autoPick = false;
+    _searching = true;
+    _notify();
+    await _restart();
+  }
+
   @override
   Future<void> pairAgain() async {
     final t = tv;
@@ -964,6 +1172,7 @@ class RemoteController extends ChangeNotifier implements RemoteActions {
   void dispose() {
     _disposed = true;
     _poll?.cancel();
+    unawaited(_notices.close());
     unawaited(_closeLink());
     super.dispose();
   }

@@ -33,6 +33,13 @@ abstract class RemoteActions implements Listenable {
   /// Forgets the last connection failure and tries again.
   Future<void> reconnect();
 
+  /// Checks the Wi-Fi, the TV's address and the connection, step by step,
+  /// fixing what it can; the steps show in [RemoteView.check].
+  Future<void> check();
+
+  /// One-off messages to show, such as the TV found at a new address.
+  Stream<String> get notices;
+
   /// Replaces the text in the TV's on-screen keyboard with [value].
   Future<void> typeText(String value);
 
@@ -52,6 +59,12 @@ abstract class RemoteActions implements Listenable {
   Future<void> setVolume(int level);
 
   Future<void> choose(DiscoveredTv t);
+
+  /// Makes a saved TV the current one, even if it isn't answering.
+  Future<void> selectSaved(SavedTv t);
+
+  /// Removes a saved TV and its pairing.
+  Future<void> forget(SavedTv t);
   Future<void> rescan();
   Future<bool> addByIp(String ip);
   Future<void> pairAgain();

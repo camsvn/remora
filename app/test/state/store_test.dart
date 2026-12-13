@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'dart:convert';
 
 import 'package:tv_remote/state/store.dart';
@@ -86,27 +87,24 @@ void main() {
     expect(const SavedTv(ip: '10.0.0.2', name: 'TV', model: '').id, '10.0.0.2');
   });
 
-  test(
-    'upsert with the same MAC and a new IP updates the entry and keeps the pairing',
-    () async {
-      final store = await TvStore.load();
-      await store.upsert(_q60);
+  test('upsert with the same MAC and a new IP updates the entry and keeps the pairing', () async {
+    final store = await TvStore.load();
+    await store.upsert(_q60);
 
-      await store.upsert(
-        const SavedTv(
-          ip: '192.168.50.51',
-          name: '[TV] Samsung Q60 Series (55)',
-          model: 'QA55Q60TAKXXL',
-          mac: '02:AB:CD:EF:12:34',
-        ),
-      );
+    await store.upsert(
+      const SavedTv(
+        ip: '192.168.50.51',
+        name: '[TV] Samsung Q60 Series (55)',
+        model: 'QA55Q60TAKXXL',
+        mac: '02:AB:CD:EF:12:34',
+      ),
+    );
 
-      final tv = (await TvStore.load()).tvs.single;
-      expect(tv.ip, '192.168.50.51');
-      expect(tv.token, 'tok1');
-      expect(tv.fingerprint, 'ab12');
-    },
-  );
+    final tv = (await TvStore.load()).tvs.single;
+    expect(tv.ip, '192.168.50.51');
+    expect(tv.token, 'tok1');
+    expect(tv.fingerprint, 'ab12');
+  });
 
   test('a TV first saved by IP is merged once its MAC is learned', () async {
     final store = await TvStore.load();
@@ -137,6 +135,18 @@ void main() {
     await store.select('00:11:22:33:44:55');
 
     expect((await TvStore.load()).selected?.name, 'Bedroom');
+  });
+
+  test('remove drops a TV and, if it was selected, the selection', () async {
+    final store = await TvStore.load();
+    await store.upsert(_q60);
+    await store.select(_q60.id);
+
+    await store.remove(_q60.id);
+
+    final again = await TvStore.load();
+    expect(again.tvs, isEmpty);
+    expect(again.selected, isNull);
   });
 
   test('forgetPairing clears token and fingerprint only', () async {

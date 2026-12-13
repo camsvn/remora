@@ -14,7 +14,7 @@ Future<FakeActions> _pump(
   Size size = const Size(390, 844),
   PadMode padMode = PadMode.swipe,
   RemoteState state = RemoteState.on,
-  VoidCallback? onOpenSettings,
+  Future<Object?> Function()? onOpenSettings,
 }) async {
   tester.view.physicalSize = size * 3;
   tester.view.devicePixelRatio = 3;
@@ -74,24 +74,22 @@ void main() {
     });
 
     testWidgets('the card buttons do what they say', (tester) async {
-      var settings = 0;
-      final a = await _pump(
-        tester,
-        state: RemoteState.certChanged,
-        onOpenSettings: () => settings++,
-      );
+      final a = await _pump(tester, state: RemoteState.certChanged);
       await tester.tap(find.byKey(const ValueKey('card-action')));
       expect(a.pairAgains, 1);
 
       a.show(const RemoteView(state: RemoteState.unreachable, name: _name));
       await tester.pump(const Duration(milliseconds: 500));
-      await tester.tap(find.text('Try again'));
-      expect(a.reconnects, 1);
+      await tester.tap(find.text('Check again'));
+      expect(a.checks, 1);
 
       a.show(const RemoteView(state: RemoteState.noTv, name: _name));
       await tester.pump(const Duration(milliseconds: 500));
-      await tester.tap(find.text('Open Settings'));
-      expect(settings, 1);
+      await tester.tap(find.text('Search again'));
+      expect(a.reconnects, 1);
+      await tester.tap(find.text('Add by address'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add a TV'), findsOneWidget);
     });
 
     testWidgets('no Wi-Fi: power does nothing', (tester) async {

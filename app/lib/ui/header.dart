@@ -37,7 +37,11 @@ class Opening extends ValueNotifier<RowApp?> {
 /// The status line under the TV name.
 String statusLine(RemoteActions a, RowApp? opening) {
   final v = a.view;
-  if (v.state == RemoteState.start) return 'Connecting…';
+  if (v.state == RemoteState.start) {
+    if (a.tv != null) return 'Connecting…';
+    return a.choices.isEmpty ? 'Looking for TVs…' : 'Choose a TV';
+  }
+  if (v.check?.running ?? false) return 'Checking…';
   if (v.state != RemoteState.on) return CardCopy.of(v.state)!.short;
   if (opening != null && opening.appId != v.open) {
     return 'Opening ${opening.name}…';
@@ -55,12 +59,16 @@ class RemoteHeader extends StatelessWidget {
     required this.actions,
     required this.opening,
     required this.onOpenSettings,
+    this.onOpenTvs,
     this.compact = false,
   });
 
   final RemoteActions actions;
   final Opening opening;
   final VoidCallback onOpenSettings;
+
+  /// Opens the TVs sheet, from a tap on the TV's name.
+  final VoidCallback? onOpenTvs;
   final bool compact;
 
   Future<void> _power(BuildContext context) async {
@@ -89,56 +97,88 @@ class RemoteHeader extends StatelessWidget {
         final dot = switch (st) {
           RemoteState.on => RemoteColors.live,
           RemoteState.waking || RemoteState.pairing => RemoteColors.amber,
+          _ when actions.view.check?.running ?? false => RemoteColors.amber,
           _ => const Color(0xFF6B6870),
         };
         return Padding(
-          padding: EdgeInsets.fromLTRB(24, compact ? 12 : 16, 16, 4),
+          padding: EdgeInsets.fromLTRB(14, compact ? 12 : 16, 16, 4),
           child: Row(
             children: [
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      displayName(actions.view.name),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
-                      children: [
-                        Container(
-                          key: const ValueKey('status-dot'),
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: dot,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 250),
-                            child: Text(
-                              statusLine(actions, opening.value),
-                              key: ValueKey(statusLine(actions, opening.value)),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12.5,
+                child: Semantics(
+                  button: true,
+                  hint: 'Switch TV',
+                  child: GestureDetector(
+                    key: const ValueKey('tv-name'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpenTvs == null
+                        ? null
+                        : () {
+                            Haptic.tick.play();
+                            onOpenTvs!();
+                          },
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(10, 4, 8, 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  displayName(actions.view.name),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              const Icon(
+                                Icons.expand_more_rounded,
+                                size: 18,
                                 color: RemoteColors.dim,
                               ),
-                            ),
+                            ],
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Container(
+                                key: const ValueKey('status-dot'),
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(
+                                  color: dot,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Flexible(
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 250),
+                                  child: Text(
+                                    statusLine(actions, opening.value),
+                                    key: ValueKey(
+                                      statusLine(actions, opening.value),
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12.5,
+                                      color: RemoteColors.dim,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
               ),
               IconButton(

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tv_remote/state/remote_controller.dart';
 import 'package:tv_remote/tv/discovery.dart';
 import 'package:tv_remote/tv/tv_info.dart';
 import 'package:tv_remote/ui/remote_screen.dart';
@@ -44,77 +45,63 @@ Future<FakeActions> _pumpSettings(
   return a;
 }
 
-Future<void> _addByIp(WidgetTester tester, String ip) async {
-  await tester.tap(find.text('Add by IP'));
-  await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField), ip);
-  await tester.tap(find.text('Add'));
-  await tester.pumpAndSettle();
-}
-
 void main() {
   testWidgets('shows the app version', (tester) async {
     await _pumpSettings(tester);
-    expect(find.text('Version 1.0.0+1'), findsOneWidget);
+    expect(find.text('Remora 1.0.0+1'), findsOneWidget);
   });
 
-  testWidgets(
-    'Add by IP rejects an incomplete address without asking the network',
-    (tester) async {
-      final a = await _pumpSettings(tester);
+  testWidgets('shows the current TV and its address', (tester) async {
+    await _pumpSettings(tester);
+    expect(find.text('Samsung Q60 Series (55)'), findsOneWidget);
+    expect(find.text('192.168.50.36'), findsOneWidget);
+  });
 
-      await _addByIp(tester, '192.168.1');
-
-      expect(a.addedIps, isEmpty);
-      expect(find.textContaining('like 192.168.1.20'), findsOneWidget);
-    },
-  );
-
-  testWidgets('Add by IP passes a valid address on and closes on success', (
+  testWidgets('Pair again calls the controller and says what to do next', (
     tester,
   ) async {
     final a = await _pumpSettings(tester);
 
-    await _addByIp(tester, '192.168.50.36');
-
-    expect(a.addedIps, ['192.168.50.36']);
-    expect(find.byType(AlertDialog), findsNothing);
-  });
-
-  testWidgets('Add by IP says so when no TV answers', (tester) async {
-    final a = await _pumpSettings(
-      tester,
-      actions: FakeActions()..addByIpResult = false,
-    );
-
-    await _addByIp(tester, '192.168.50.99');
-
-    expect(a.addedIps, ['192.168.50.99']);
-    expect(find.text('No Samsung TV answered at that address'), findsOneWidget);
-  });
-
-  testWidgets('Pair again and Scan again call the controller', (tester) async {
-    final a = await _pumpSettings(tester);
-
     await tester.tap(find.text('Pair again'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Scan again'));
     await tester.pumpAndSettle();
 
     expect(a.pairAgains, 1);
-    expect(a.rescans, 1);
+    expect(
+      find.text('Press any button on the remote, then Allow on the TV'),
+      findsOneWidget,
+    );
   });
 
-  testWidgets('tapping a discovered TV selects it', (tester) async {
-    final a = await _pumpSettings(
-      tester,
-      actions: FakeActions()..discovered = [_bedroom],
+  testWidgets('Switch, add or remove TVs goes back to the TVs sheet', (
+    tester,
+  ) async {
+    final a = FakeActions()..knownTvs = [];
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: remoteTheme(),
+        home: Builder(
+          builder: (context) => RemoteScreen(
+            actions: a,
+            onOpenSettings: () => Navigator.of(context).push<Object?>(
+              MaterialPageRoute(
+                builder: (_) => SettingsScreen(actions: a, appVersion: '1'),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
-
-    await tester.tap(find.text('Bedroom TV'));
+    await tester.tap(find.byTooltip('App settings'));
     await tester.pumpAndSettle();
 
-    expect(a.chosen.single.ip, '192.168.50.80');
+    await tester.tap(find.text('Switch, add or remove TVs'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SettingsScreen), findsNothing);
+    expect(find.text('TVs'), findsOneWidget);
   });
 
   testWidgets('the remote screen offers a picker when several TVs were found', (
@@ -123,7 +110,11 @@ void main() {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 2.75;
     addTearDown(tester.view.reset);
-    final a = FakeActions()..choices = [_q60, _bedroom];
+    // Several TVs found and none chosen yet: no TV, state start.
+    final a = FakeActions()
+      ..tv = null
+      ..view = const RemoteView(state: RemoteState.start, name: 'No TV yet')
+      ..choices = [_q60, _bedroom];
     await tester.pumpWidget(
       MaterialApp(
         theme: remoteTheme(),
@@ -146,7 +137,10 @@ void main() {
         theme: remoteTheme(),
         home: RemoteScreen(
           actions: FakeActions(),
-          onOpenSettings: () => opened++,
+          onOpenSettings: () async {
+            opened++;
+            return null;
+          },
         ),
       ),
     );

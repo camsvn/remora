@@ -59,8 +59,8 @@ class _TvRemoteAppState extends State<TvRemoteApp> with WidgetsBindingObserver {
       home: Builder(
         builder: (context) => RemoteScreen(
           actions: widget.controller,
-          onOpenSettings: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
+          onOpenSettings: () => Navigator.of(context).push<Object?>(
+            MaterialPageRoute<Object?>(
               builder: (_) => SettingsScreen(
                 actions: widget.controller,
                 appVersion: widget.appVersion,

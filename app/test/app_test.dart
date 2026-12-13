@@ -48,7 +48,8 @@ void main() {
 
       await tester.tap(find.byTooltip('App settings'));
       await tester.pumpAndSettle();
-      expect(find.text('Version 1.0.0+1'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Remora 1.0.0+1'), 200);
+      expect(find.text('Remora 1.0.0+1'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
 

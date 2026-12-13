@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:tv_remote/state/remote_actions.dart';
 import 'package:tv_remote/state/remote_controller.dart';
@@ -38,6 +40,9 @@ class FakeActions extends ChangeNotifier implements RemoteActions {
   final List<String> removedApps = [];
   final List<int> volumes = [];
   final List<DiscoveredTv> chosen = [];
+  final List<SavedTv> selected = [];
+  final _notices = StreamController<String>.broadcast(sync: true);
+  int checks = 0;
   int powers = 0, rescans = 0, pairAgains = 0, reconnects = 0, textEnds = 0;
   bool addByIpResult = true;
   String? powerResult;
@@ -50,6 +55,30 @@ class FakeActions extends ChangeNotifier implements RemoteActions {
   List<String> get keys => [for (final s in sent) s.$1];
 
   void update() => notifyListeners();
+
+  /// Sends a one-off message, as the controller does.
+  void notice(String text) => _notices.add(text);
+
+  @override
+  Stream<String> get notices => _notices.stream;
+
+  @override
+  Future<void> check() async => checks++;
+
+  @override
+  Future<void> selectSaved(SavedTv t) async => selected.add(t);
+
+  final List<SavedTv> forgotten = [];
+
+  @override
+  Future<void> forget(SavedTv t) async {
+    forgotten.add(t);
+    knownTvs = [
+      for (final k in knownTvs)
+        if (k.id != t.id) k,
+    ];
+    notifyListeners();
+  }
 
   void show(RemoteView v) {
     view = v;

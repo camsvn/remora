@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../state/remote_controller.dart';
+import 'tv_picker.dart' show displayName;
 
 /// What a state card says (the web remote's `CARDS`, minus the laptop one,
 /// plus the three states only a phone has).
@@ -72,8 +73,8 @@ class CardCopy {
       Icons.tv_off_rounded,
       'No TV found',
       'Turn the TV on and check this phone is on the same Wi-Fi, or add the '
-          'TV in Settings.',
-      'Open Settings',
+          'TV by its address.',
+      'Search again',
       'No TV',
     ),
     RemoteState.certChanged => const CardCopy(
@@ -86,3 +87,62 @@ class CardCopy {
     RemoteState.start || RemoteState.on => null,
   };
 }
+
+/// "12 min ago", for when the TV last answered.
+String ago(Duration d) {
+  if (d.inMinutes < 1) return 'just now';
+  if (d.inMinutes < 60) return '${d.inMinutes} min ago';
+  return '${d.inHours} h ago';
+}
+
+/// What "Can't reach the TV" says about where the app looked.
+String unreachableBody(RemoteView v) {
+  final where = v.answers
+      ? 'The TV answers at ${v.ip}, but the remote connection keeps failing.'
+      : "It didn't answer at ${v.ip}.";
+  final seen = v.lastSeen;
+  return seen == null ? where : '$where Last connected ${ago(seen)}.';
+}
+
+/// One line of a connection check: what it looked at, and what it found.
+(String label, String detail) checkStepText(CheckStep s) {
+  final label = switch (s.kind) {
+    CheckKind.wifi => "This phone's Wi-Fi",
+    CheckKind.address => 'The TV at ${s.ip}',
+    CheckKind.link => 'The remote connection',
+    CheckKind.search => 'The rest of this Wi-Fi',
+  };
+  final detail = switch ((s.kind, s.status)) {
+    (_, CheckStatus.waiting) => '',
+    (CheckKind.wifi, CheckStatus.running) => 'Checking…',
+    (CheckKind.address, CheckStatus.running) => 'Asking…',
+    (CheckKind.link, CheckStatus.running) => 'Connecting…',
+    (CheckKind.search, CheckStatus.running) => 'Searching…',
+    (CheckKind.wifi || CheckKind.link, CheckStatus.passed) => 'Connected',
+    (CheckKind.address, CheckStatus.passed) => 'Answered',
+    (CheckKind.search, CheckStatus.passed) => 'Found it',
+    (CheckKind.wifi, CheckStatus.failed) => 'Not connected',
+    (CheckKind.address, CheckStatus.failed) => 'No answer',
+    (CheckKind.link, CheckStatus.failed) => 'Refused',
+    (CheckKind.search, CheckStatus.failed) =>
+      s.name != null ? 'Found ${displayName(s.name!)} only' : 'Not found',
+  };
+  return (label, detail);
+}
+
+/// Title and body of a finished check's card.
+(String, String) checkResultText(CheckOutcome o) => switch (o) {
+  CheckOutcome.notFound => (
+    "Still can't find the TV",
+    "It may be unplugged or on another Wi-Fi. If it's in standby, waking it "
+        'can bring it back.',
+  ),
+  CheckOutcome.otherTv => (
+    "This TV isn't answering",
+    'Another TV is on this Wi-Fi. Switch to it, or keep trying this one.',
+  ),
+  CheckOutcome.refused => (
+    "The TV answers but won't connect",
+    'Restart the TV with its own remote, then check again.',
+  ),
+};

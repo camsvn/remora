@@ -167,6 +167,19 @@ class TvStore {
     await _prefs.setString(_kSelected, id);
   }
 
+  /// Drops the TV with [id], and the selection if it was that TV.
+  Future<void> remove(String id) async {
+    _tvs = [
+      for (final t in _tvs)
+        if (t.id != id) t,
+    ];
+    if (_selectedId == id) {
+      _selectedId = null;
+      await _prefs.remove(_kSelected);
+    }
+    await _saveTvs();
+  }
+
   Future<void> forgetPairing(String id) async {
     _tvs = [
       for (final t in _tvs)
